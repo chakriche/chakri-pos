@@ -1,0 +1,320 @@
+ 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chakri Kitchen</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#101827;
+  color:white;
+  font-family:Arial,sans-serif;
+}
+header{
+  background:#080e19;
+  padding:22px;
+  text-align:center;
+  font-size:25px;
+  font-weight:bold;
+}
+main{
+  max-width:1200px;
+  margin:auto;
+  padding:16px;
+}
+input,button{
+  padding:14px;
+  border:0;
+  border-radius:8px;
+  font-size:16px;
+}
+input{
+  width:100%;
+  margin-bottom:12px;
+}
+button{
+  cursor:pointer;
+  font-weight:bold;
+}
+#login{
+  max-width:400px;
+  margin:30px auto;
+  background:#1e293b;
+  padding:20px;
+  border-radius:14px;
+}
+#orders{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+  gap:16px;
+}
+.card{
+  background:#1e293b;
+  padding:20px;
+  border-radius:14px;
+  border-top:5px solid orange;
+}
+.preparing{border-color:#38bdf8}
+.completed{border-color:#22c55e}
+.item{
+  padding:12px 0;
+  border-bottom:1px solid #475569;
+  font-size:19px;
+}
+.action{
+  width:100%;
+  margin-top:15px;
+  background:#22c55e;
+  color:#07120b;
+}
+#message{
+  text-align:center;
+  padding:10px;
+}
+#logout{
+  background:#ef4444;
+  color:white;
+}
+</style>
+</head>
+
+<body>
+
+<header>CHAKRI KITCHEN</header>
+
+<main>
+
+<section id="login">
+  <h2>Staff Login</h2>
+  <input id="email" type="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password">
+  <button class="action" id="signIn">Login</button>
+</section>
+
+<p id="message"></p>
+
+<section id="dashboard" hidden>
+  <button id="logout">Logout</button>
+  <h2>Live Kitchen Orders</h2>
+  <p id="count"></p>
+  <div id="orders"></div>
+</section>
+
+</main>
+
+<script type="module">
+
+import { initializeApp } from
+"https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
+
+import {
+  getFirestore,
+  collection,
+  onSnapshot,
+  doc,
+  updateDoc,
+  query,
+  orderBy
+} from
+"https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut
+} from
+"https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB9x6VZWtMSlQWyNAL17rOr5Pd06gbnSQw",
+  authDomain: "chakri-pos.firebaseapp.com",
+  projectId: "chakri-pos",
+  storageBucket: "chakri-pos.firebasestorage.app",
+  messagingSenderId: "20840261502",
+  appId: "1:20840261502:web:21bd0b80d58aadcf71b52f",
+  measurementId: "G-E6BKK088Z3"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+const staffUID = "nuUXHPNqE2PUofptpT36iPzYmA42";
+
+const el = id => document.getElementById(id);
+
+let unsubscribe = null;
+
+el("signIn").onclick = async () => {
+  try {
+    await signInWithEmailAndPassword(
+      auth,
+      el("email").value.trim(),
+      el("password").value
+    );
+    el("password").value = "";
+  } catch(error) {
+    el("message").textContent = error.message;
+  }
+};
+
+el("logout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async user => {
+
+  if(unsubscribe){
+    unsubscribe();
+    unsubscribe = null;
+  }
+
+  el("orders").replaceChildren();
+  el("dashboard").hidden = true;
+  el("login").hidden = false;
+
+  if(!user){
+    el("message").textContent = "Please login";
+    return;
+  }
+
+  if(user.uid !== staffUID){
+    el("message").textContent = "Staff access only";
+    await signOut(auth);
+    return;
+  }
+
+  el("login").hidden = true;
+  el("dashboard").hidden = false;
+  el("message").textContent = "Connecting to live orders...";
+
+  loadOrders();
+});
+
+function loadOrders(){
+
+  const ordersQuery = query(
+    collection(db,"orders"),
+    orderBy("createdAt","desc")
+  );
+
+  unsubscribe = onSnapshot(ordersQuery, snapshot => {
+
+    el("orders").replaceChildren();
+
+    let activeCount = 0;
+
+    snapshot.forEach(orderDoc => {
+
+      const order = orderDoc.data();
+
+      if(order.status === "completed") return;
+
+      activeCount++;
+
+      const card = document.createElement("article");
+
+      card.className = "card";
+
+      if(order.status === "preparing"){
+        card.classList.add("preparing");
+      }
+
+      const title = document.createElement("h2");
+
+      title.textContent =
+        "Order #" + String(
+          order.orderNumber || orderDoc.id
+        ).slice(-6);
+
+      const status = document.createElement("p");
+
+      status.textContent =
+        "Status: " + (order.status || "pending");
+
+      card.append(title,status);
+
+      const items = Array.isArray(order.items)
+        ? order.items
+        : [{
+            itemName:order.itemName,
+            quantity:order.quantity
+          }];
+
+      items.forEach(item => {
+
+        const row = document.createElement("div");
+
+        row.className = "item";
+
+        row.textContent =
+          item.quantity + " × " + item.itemName;
+
+        card.append(row);
+      });
+
+      const total = document.createElement("h3");
+
+      total.textContent =
+        "Total: $" + Number(order.total || 0).toFixed(2);
+
+      card.append(total);
+
+      const btn = document.createElement("button");
+
+      btn.className = "action";
+
+      btn.textContent =
+        order.status === "preparing"
+        ? "Mark Completed"
+        : "Start Preparing";
+
+      btn.onclick = async () => {
+
+        btn.disabled = true;
+
+        try {
+
+          await updateDoc(
+            doc(db,"orders",orderDoc.id),
+            {
+              status:order.status === "preparing"
+                ? "completed"
+                : "preparing"
+            }
+          );
+
+        } catch(error){
+
+          el("message").textContent = error.message;
+          btn.disabled = false;
+
+        }
+      };
+
+      card.append(btn);
+
+      el("orders").append(card);
+
+    });
+
+    el("count").textContent =
+      "Active orders: " + activeCount;
+
+    el("message").textContent =
+      "🟢 Live orders connected";
+
+  },error => {
+
+    el("message").textContent = error.message;
+
+  });
+}
+
+</script>
+
+</body>
+</html>
