@@ -57,11 +57,11 @@ Place Order
 <script type="module">
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
-
 import {
   getFirestore,
   collection,
-  addDoc,
+  doc,
+  runTransaction,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
@@ -263,34 +263,50 @@ el('place').onclick=async()=>{
       });
     }
 
-    const orderNumber=Date.now();
+  const counterRef = doc(db, 'counters', 'orderCounter');
+const docRef = doc(collection(db, 'orders'));
 
-    const docRef=await addDoc(collection(db,'orders'),{
+const orderNumber = await runTransaction(db, async (transaction) => {
 
-      orderNumber:orderNumber,
+  const counter = await transaction.get(counterRef);
 
-      itemName:orderItems.map(i=>i.itemName).join(', '),
+  if (!counter.exists()) {
+    throw new Error('Order counter not found');
+  }
 
-      items:orderItems,
+  const lastNumber = counter.data().lastOrderNumber;
 
-      quantity:quantity,
+  if (!Number.isSafeInteger(lastNumber) || lastNumber < 0) {
+    throw new Error('Invalid order counter');
+  }
 
-      total:totalCents/100,
+  const nextNumber = lastNumber + 1;
 
-      totalCents:totalCents,
+  transaction.update(counterRef, {
+    lastOrderNumber: nextNumber,
+    lastOrderId: docRef.id
+  });
 
-      status:'pending',
+  transaction.set(docRef, {
+    orderNumber: nextNumber,
+    itemName: orderItems.map(i => i.itemName).join(', '),
+    items: orderItems,
+    quantity: quantity,
+    total: totalCents / 100,
+    totalCents: totalCents,
+    status: 'pending',
+    userId: user.uid,
+    createdAt: serverTimestamp()
+  });
 
-      userId:user.uid,
-
-      createdAt:serverTimestamp()
-
-    });
+  return nextNumber;
+});
 
     cart.clear();
 
-    el('status').textContent=
-      'Order placed successfully! ID: '+docRef.id;
+    el('status').textContent =
+  'Order placed successfully! #' +
+  String(orderNumber).padStart(3, '0');
 
   }catch(error){
 
