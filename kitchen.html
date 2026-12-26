@@ -226,9 +226,9 @@ function loadOrders(){
       const title = document.createElement("h2");
 
       title.textContent =
-        "Order #" + String(
-          order.orderNumber || orderDoc.id
-        ).slice(-6);
+  "Order #" + String(
+    order.orderNumber || orderDoc.id
+  ).padStart(3, '0');
 
       const status = document.createElement("p");
 
