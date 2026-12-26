@@ -309,6 +309,33 @@ const orderNumber = await runTransaction(db, async (transaction) => {
   'Order placed successfully! #' +
   String(orderNumber).padStart(3, '0');
 
+const tracking = document.createElement('p');
+el('status').after(tracking);
+
+const stopTracking = onSnapshot(docRef, (snapshot) => {
+  if (!snapshot.exists()) return;
+
+  const order = snapshot.data();
+  const number = String(orderNumber).padStart(3, '0');
+
+  const messages = {
+    pending: '🟡 Order received',
+    preparing: '🔵 Preparing your food',
+    completed: '🟢 Order completed'
+  };
+
+  tracking.textContent =
+    'Order #' + number + ': ' +
+    (messages[order.status] || order.status);
+
+  if (order.status === 'completed') {
+    stopTracking();
+  }
+}, (error) => {
+  tracking.textContent = 'Live tracking unavailable';
+  console.error(error);
+});
+
   }catch(error){
 
     el('status').textContent=
